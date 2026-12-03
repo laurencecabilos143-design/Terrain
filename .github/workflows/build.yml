@@ -1,0 +1,42 @@
+name: Build mod
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the project (unzips the source zip if you uploaded it as a zip)
+        id: proj
+        run: |
+          if [ ! -f build.gradle ]; then
+            ZIP=$(ls *.zip 2>/dev/null | head -n 1)
+            if [ -z "$ZIP" ]; then echo "No build.gradle and no .zip found"; exit 1; fi
+            mkdir -p unpacked && unzip -q -o "$ZIP" -d unpacked
+          fi
+          FILE=$(find . -name build.gradle -not -path '*/.gradle/*' | head -n 1)
+          if [ -z "$FILE" ]; then echo "build.gradle not found"; exit 1; fi
+          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.8'
+
+      - name: Build
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: gradle build --stacktrace --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taigaterrain-jar
+          path: ${{ steps.proj.outputs.dir }}/build/libs/*.jar
+          if-no-files-found: error
